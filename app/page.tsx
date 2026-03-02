@@ -1,101 +1,189 @@
-import Image from "next/image";
+"use client";
+import { useState } from "react";
+
+type Defect = {
+  item: string;
+  severity: "critical" | "major" | "minor" | "cosmetic";
+  category: string;
+  costLow: number;
+  costMid: number;
+  costHigh: number;
+  mustFix: boolean;
+  description: string;
+};
+
+type ScoreResult = {
+  defects: Defect[];
+  summary: string;
+  totalCostLow: number;
+  totalCostMid: number;
+  totalCostHigh: number;
+};
+
+const severityColors: Record<string, string> = {
+  critical: "bg-red-600",
+  major: "bg-orange-500",
+  minor: "bg-yellow-500",
+  cosmetic: "bg-blue-400",
+};
+
+const severityLabels: Record<string, string> = {
+  critical: "🔴 Critical",
+  major: "🟠 Major",
+  minor: "🟡 Minor",
+  cosmetic: "🔵 Cosmetic",
+};
+
+function fmt(n: number) {
+  return "$" + n.toLocaleString();
+}
 
 export default function Home() {
-  return (
-    <div className="grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20 font-[family-name:var(--font-geist-sans)]">
-      <main className="flex flex-col gap-8 row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="https://nextjs.org/icons/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="list-inside list-decimal text-sm text-center sm:text-left font-[family-name:var(--font-geist-mono)]">
-          <li className="mb-2">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] px-1 py-0.5 rounded font-semibold">
-              app/page.tsx
-            </code>
-            .
-          </li>
-          <li>Save and see your changes instantly.</li>
-        </ol>
+  const [text, setText] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<ScoreResult | null>(null);
+  const [error, setError] = useState("");
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="https://nextjs.org/icons/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:min-w-44"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+  async function score() {
+    if (!text.trim()) return;
+    setLoading(true);
+    setError("");
+    setResult(null);
+    try {
+      const res = await fetch("/api/score", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ report: text }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      const data = await res.json();
+      setResult(data);
+    } catch (e: any) {
+      setError(e.message || "Something went wrong");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const mustFix = result?.defects.filter((d) => d.mustFix) ?? [];
+  const niceToHave = result?.defects.filter((d) => !d.mustFix) ?? [];
+
+  return (
+    <main className="max-w-4xl mx-auto p-6">
+      <div className="text-center mb-8">
+        <h1 className="text-4xl font-bold mb-2">🏠 NPI Report Scorer</h1>
+        <p className="text-gray-400">
+          Paste your home inspection report → get AI-powered defect analysis, cost estimates & priorities
+        </p>
+      </div>
+
+      <textarea
+        className="w-full h-64 bg-gray-900 border border-gray-700 rounded-lg p-4 text-sm font-mono resize-y focus:outline-none focus:border-blue-500"
+        placeholder="Paste your home inspection report text here..."
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
+
+      <button
+        onClick={score}
+        disabled={loading || !text.trim()}
+        className="mt-4 w-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-700 disabled:cursor-not-allowed py-3 rounded-lg font-semibold text-lg transition-colors"
+      >
+        {loading ? "🔍 Analyzing..." : "Score This Report"}
+      </button>
+
+      {error && <div className="mt-4 p-4 bg-red-900/50 border border-red-700 rounded-lg text-red-300">{error}</div>}
+
+      {result && (
+        <div className="mt-8 space-y-8">
+          {/* Summary */}
+          <div className="p-4 bg-gray-900 rounded-lg border border-gray-700">
+            <h2 className="text-xl font-bold mb-2">📋 Summary</h2>
+            <p className="text-gray-300">{result.summary}</p>
+          </div>
+
+          {/* Cost Overview */}
+          <div className="grid grid-cols-3 gap-4">
+            <div className="p-4 bg-green-900/30 border border-green-700 rounded-lg text-center">
+              <div className="text-sm text-green-400">Low Estimate</div>
+              <div className="text-2xl font-bold">{fmt(result.totalCostLow)}</div>
+            </div>
+            <div className="p-4 bg-yellow-900/30 border border-yellow-700 rounded-lg text-center">
+              <div className="text-sm text-yellow-400">Mid Estimate</div>
+              <div className="text-2xl font-bold">{fmt(result.totalCostMid)}</div>
+            </div>
+            <div className="p-4 bg-red-900/30 border border-red-700 rounded-lg text-center">
+              <div className="text-sm text-red-400">High Estimate</div>
+              <div className="text-2xl font-bold">{fmt(result.totalCostHigh)}</div>
+            </div>
+          </div>
+
+          {/* Severity Heatmap */}
+          <div>
+            <h2 className="text-xl font-bold mb-3">🔥 Severity Heatmap</h2>
+            <div className="flex gap-2 flex-wrap">
+              {result.defects.map((d, i) => (
+                <div
+                  key={i}
+                  className={`${severityColors[d.severity]} px-3 py-2 rounded text-xs font-medium text-white`}
+                  title={`${d.item}: ${d.description} (${fmt(d.costLow)}-${fmt(d.costHigh)})`}
+                >
+                  {d.item}
+                </div>
+              ))}
+            </div>
+            <div className="flex gap-4 mt-3 text-xs text-gray-400">
+              {Object.entries(severityLabels).map(([k, v]) => (
+                <span key={k} className="flex items-center gap-1">
+                  <span className={`w-3 h-3 rounded ${severityColors[k]}`} /> {v}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          {/* Must Fix */}
+          {mustFix.length > 0 && (
+            <div>
+              <h2 className="text-xl font-bold mb-3 text-red-400">🚨 Must Fix Before Closing</h2>
+              <div className="space-y-2">
+                {mustFix.map((d, i) => (
+                  <div key={i} className="p-3 bg-red-900/20 border border-red-800 rounded-lg flex justify-between items-start">
+                    <div>
+                      <span className="font-semibold">{d.item}</span>
+                      <span className="text-xs ml-2 text-gray-400">{d.category}</span>
+                      <p className="text-sm text-gray-400 mt-1">{d.description}</p>
+                    </div>
+                    <div className="text-right text-sm whitespace-nowrap ml-4">
+                      <div className="text-red-300">{fmt(d.costLow)} – {fmt(d.costHigh)}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Nice to Have */}
+          {niceToHave.length > 0 && (
+            <div>
+              <h2 className="text-xl font-bold mb-3 text-blue-400">✨ Nice to Have</h2>
+              <div className="space-y-2">
+                {niceToHave.map((d, i) => (
+                  <div key={i} className="p-3 bg-gray-900 border border-gray-700 rounded-lg flex justify-between items-start">
+                    <div>
+                      <span className="font-semibold">{d.item}</span>
+                      <span className="text-xs ml-2 text-gray-400">{d.category}</span>
+                      <p className="text-sm text-gray-400 mt-1">{d.description}</p>
+                    </div>
+                    <div className="text-right text-sm whitespace-nowrap ml-4">
+                      <div className="text-gray-300">{fmt(d.costLow)} – {fmt(d.costHigh)}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
-      </main>
-      <footer className="row-start-3 flex gap-6 flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="https://nextjs.org/icons/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="https://nextjs.org/icons/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="https://nextjs.org/icons/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
-    </div>
+      )}
+    </main>
   );
 }
